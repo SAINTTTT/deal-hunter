@@ -1,6 +1,6 @@
 # ADR 0001: Market data source for BYMA
 
-- **Status:** Draft (waiting for Aaron's review; terms of use not checked yet)
+- **Status:** Accepted on 2026-11-30. Aaron read the terms of use of all four sources before accepting. The content of those terms is not summarized here (see the note in the follow-ups).
 - **Date:** 2026-11-30
 - **Evidence:** `spike/run_spike.py`, one run on 2026-11-30 (Monday, around 14:50 Argentina time). Raw summary in `spike/results/` (git-ignored, re-run to reproduce).
 
@@ -33,7 +33,7 @@ Instruments: GGAL, YPFD, PAMP (local), AAPL, NVDA, SPY, MELI (CEDEARs). Latency 
 | Rate-limit headers | none | none |
 | Key needed | no | no |
 | Official source | no (community project) | public endpoints of BYMA, but undocumented |
-| Terms of use | **TBD, to read and link** | **TBD, to read and link** |
+| Terms of use | Reviewed by Aaron (not summarized) | Reviewed by Aaron (not summarized) |
 
 Sanity check for `underlying_usd`: `usd_price * CCL / cedear_ars` gave 20.0 for AAPL and 23.9 for NVDA, close to the round conversion ratios we expect. So the live US price and the CCL snapshot are usable to compute the underlying price basis. SPY could not be checked with data912.
 
@@ -45,7 +45,7 @@ Sanity check for `underlying_usd`: `usd_price * CCL / cedear_ars` gave 20.0 for 
 | US underlying (AAPL, NVDA, SPY) | Yes. 5000 daily bars (since 2007-01-17) per call, last bar dated 2026-11-30 (today, so it may be an in-progress bar: check before using it as a close). SPY works here, unlike data912. |
 | Latency | about 690 to 760 ms (single call) |
 | Rate-limit info | headers `api-credits-used`, `api-credits-left`, `api-credits-request` (1 credit per symbol) |
-| Terms | **TBD**. Our notes say: free plan is personal, non-commercial use, and data may not be shown or redistributed to third parties. |
+| Terms | Reviewed by Aaron. Our earlier notes say: free plan is personal, non-commercial use, and data may not be shown or redistributed to third parties. |
 
 ### Finnhub (free plan, tested with a real key)
 
@@ -56,7 +56,7 @@ Sanity check for `underlying_usd`: `usd_price * CCL / cedear_ars` gave 20.0 for 
 | BYMA (`GGAL.BA`) | **No**: 403. |
 | Latency | about 182 to 188 ms (median of 3) |
 | Rate limit | Headers `x-ratelimit-limit: 60`, `x-ratelimit-remaining`, `x-ratelimit-reset`: 60 calls per minute, and the headers tell us how many are left. |
-| Terms | **TBD** |
+| Terms | Reviewed by Aaron (not summarized) |
 
 Role: a real-time quote for the US underlying and a cross-check for Twelve Data. It is **not** a history source.
 
@@ -68,9 +68,9 @@ Role: a real-time quote for the US underlying and a cross-check for Twelve Data.
 4. **Twelve Data as primary.** Rejected for BYMA data: not included in the free plan (tested). It remains a good candidate for the **US underlying**.
 5. **IOL API.** Not evaluated yet (needs an IOL account).
 
-## Proposed decision
+## Decision
 
-Option 3, **provisionally**:
+Option 3:
 
 - `MarketDataProvider` implementation #1: data912, for live prices, daily history and CCL/MEP snapshots.
 - Implementation #2: BYMA Open Data, for live prices only. Used to detect bad data (alert if the two sources differ by more than a configurable threshold) and as a fallback.
@@ -88,14 +88,14 @@ Option 3, **provisionally**:
 - **Rate limits are unknown** for both. The per-provider token bucket must be conservative and configurable.
 - **Single sample.** One run, one time of day, 3 requests per endpoint. These numbers are not a benchmark. Re-run at market open, close and a weekend before relying on freshness claims.
 
-## Open items before this ADR is accepted
+## Follow-ups (they do not block this decision)
 
-- [ ] Read and link the terms of use of data912 and BYMA Open Data (personal use? redistribution? alerts sent to third parties?). If they forbid our use, the decision changes.
-- [ ] Check the Twelve Data terms (personal, non-commercial use) against how the bot uses the data.
+- [x] Read the terms of use of data912, BYMA Open Data, Twelve Data and Finnhub (done by Aaron, 2026-11-30).
+- [ ] Add a short summary of each source's terms (personal use, redistribution, alerts to third parties) and the links. It is a Hard Rule that the README and the ADR do not claim more than we know, so this stays open until written.
 - [ ] Optional: test IOL for BYMA history (needs an account).
-- [ ] Check the Finnhub terms.
 - [ ] Confirm that the Twelve Data bar dated today is a partial bar, and decide how to handle it.
-- [ ] Re-run the spike at different times and record the results.
+- [ ] Re-run the spike at different times (open, close, weekend) and record the results.
+- [ ] Revisit this ADR if a source changes its terms, breaks, or if the bot is opened to other users.
 
 ## Interview sentence
 
