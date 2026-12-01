@@ -161,3 +161,14 @@ async def test_mapping_keeps_the_ratio_history(session_factory) -> None:  # type
     await repo.add(CedearUnderlying(NVDA, us, Decimal(25), date(2026, 6, 1)))  # corrected ratio
     ratios = {(m.valid_from, m.ratio) for m in await repo.list_all()}
     assert ratios == {(date(2025, 1, 1), Decimal(12)), (date(2026, 6, 1), Decimal(25))}
+
+
+async def test_an_all_of_rule_round_trips_through_postgres(session_factory) -> None:  # type: ignore[no-untyped-def]
+    from deal_hunter.domain.rules import AllOf
+
+    rules = PostgresRuleRepository(session_factory)
+    condition = AllOf((DropFromHigh(Decimal(10), 90), Rsi(Direction.BELOW, Decimal(30))))
+    saved = await rules.add(new_rule(condition=condition))
+    assert saved.id is not None
+    loaded = await rules.get(saved.id)
+    assert loaded is not None and loaded.condition == condition

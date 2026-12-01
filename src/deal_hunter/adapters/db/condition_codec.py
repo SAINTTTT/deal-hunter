@@ -17,13 +17,18 @@ from deal_hunter.domain.rules import (
     PctChange,
     PriceBelow,
     Rsi,
+    SimpleCondition,
 )
 
 
 def condition_to_json(c: Condition) -> dict[str, Any]:
+    if isinstance(c, AllOf):
+        return {"type": "all_of", "conditions": [_simple_to_json(p) for p in c.conditions]}
+    return _simple_to_json(c)
+
+
+def _simple_to_json(c: SimpleCondition) -> dict[str, Any]:
     match c:
-        case AllOf():
-            raise ValueError("AllOf cannot be stored yet")  # replaced in the next commit
         case PriceBelow():
             return {"type": "price_below", "threshold": str(c.threshold)}
         case DropFromHigh():
@@ -49,6 +54,14 @@ def condition_to_json(c: Condition) -> dict[str, Any]:
 
 
 def condition_from_json(data: dict[str, Any]) -> Condition:
+    if data.get("type") == "all_of":
+        # Parts go through the simple loader: a nested all_of is "unknown" there, and the
+        # AllOf constructor checks the count and the repeated types again.
+        return AllOf(tuple(_simple_from_json(p) for p in data["conditions"]))
+    return _simple_from_json(data)
+
+
+def _simple_from_json(data: dict[str, Any]) -> SimpleCondition:
     kind = data.get("type")
     match kind:
         case "price_below":
