@@ -12,7 +12,15 @@ from decimal import Decimal
 
 from deal_hunter.domain.indicators import drop_from_high_pct, high_in_window, pct_change, rsi
 from deal_hunter.domain.prices import Bar
-from deal_hunter.domain.rules import Condition, Direction, DropFromHigh, PctChange, PriceBelow, Rsi
+from deal_hunter.domain.rules import (
+    AllOf,
+    Condition,
+    Direction,
+    DropFromHigh,
+    PctChange,
+    PriceBelow,
+    Rsi,
+)
 
 
 @dataclass(frozen=True)
@@ -27,13 +35,21 @@ def evaluate(condition: Condition, bars: Sequence[Bar], price: Decimal | None) -
     Raises InsufficientDataError when the history is too short for the condition.
     """
     match condition:
+        case AllOf(conditions=conditions):
+            # No short circuit: every part is evaluated, so missing history in ANY part is
+            # reported (InsufficientDataError) instead of hidden by an earlier false part.
+            results = [evaluate(c, bars, price) for c in conditions]
+            facts: dict[str, Decimal] = {}
+            for r in results:
+                facts.update(r.facts)
+            return Evaluation(all(r.triggered for r in results), facts)
         case PriceBelow(threshold=threshold):
             current = price if price is not None else bars[-1].close
             return Evaluation(current < threshold, {"price": current, "threshold": threshold})
         case DropFromHigh(percent=percent, window_days=days):
             drop = drop_from_high_pct(bars, days)
-            facts = {"high": high_in_window(bars, days), "last_close": bars[-1].close}
-            return Evaluation(drop >= percent, {**facts, "drop_pct": drop})
+            high_facts = {"high": high_in_window(bars, days), "last_close": bars[-1].close}
+            return Evaluation(drop >= percent, {**high_facts, "drop_pct": drop})
         case Rsi(direction=direction, threshold=threshold, period=period):
             value = rsi(bars, period)
             hit = value < threshold if direction is Direction.BELOW else value > threshold

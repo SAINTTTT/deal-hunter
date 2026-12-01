@@ -75,3 +75,34 @@ def test_underlying_usd_is_only_for_cedears() -> None:
 def test_cooldown_cannot_be_negative() -> None:
     with pytest.raises(ValueError, match="cooldown"):
         make_rule(cooldown_days=-1)
+
+
+# ---- AllOf (several conditions, all must hold) ----------------------------------------
+from deal_hunter.domain.rules import AllOf  # noqa: E402
+
+DROP = DropFromHigh(Decimal(10), 90)
+RSI_LOW = Rsi(Direction.BELOW, Decimal(30))
+
+
+def test_all_of_describes_every_part() -> None:
+    text = AllOf((DROP, RSI_LOW)).describe()
+    assert text == "falls 10% from its 90-day high AND RSI(14) below 30"
+
+
+@pytest.mark.parametrize(
+    "parts",
+    [
+        (DROP,),  # one is not a combination
+        (DROP, RSI_LOW, PriceBelow(Decimal(5)), PctChange(Direction.BELOW, Decimal(5), 7)),  # 4
+        (DROP, DropFromHigh(Decimal(20), 30)),  # same type twice
+        (DROP, AllOf((RSI_LOW, PriceBelow(Decimal(5))))),  # nested
+    ],
+)
+def test_invalid_all_of_is_rejected(parts: tuple[object, ...]) -> None:
+    with pytest.raises(ValueError):
+        AllOf(parts)  # type: ignore[arg-type]
+
+
+def test_all_of_is_hashable_and_comparable() -> None:
+    assert AllOf((DROP, RSI_LOW)) == AllOf((DROP, RSI_LOW))
+    assert len({AllOf((DROP, RSI_LOW)), AllOf((DROP, RSI_LOW))}) == 1

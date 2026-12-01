@@ -2,13 +2,23 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import date, tzinfo
+from decimal import Decimal
 
 from deal_hunter.domain.alerts import Alert
 from deal_hunter.domain.instruments import Instrument
 from deal_hunter.domain.prices import Bar, FxSnapshot, Quote
-from deal_hunter.domain.rules import Basis, DropFromHigh, PctChange, PriceBelow, Rsi, Rule
+from deal_hunter.domain.rules import (
+    Basis,
+    DropFromHigh,
+    PctChange,
+    PriceBelow,
+    Rsi,
+    Rule,
+    SimpleCondition,
+    parts,
+)
 
 NOT_ADVICE = "Not financial advice. This bot only reports prices and rules you set."
 
@@ -89,9 +99,13 @@ def format_price(
 
 def _detail(rule: Rule, alert: Alert) -> str:
     """The numbers behind the decision, taken from the alert facts (never recomputed)."""
-    f = alert.facts
-    money = "USD" if rule.basis is Basis.UNDERLYING_USD else "ARS"
-    match rule.condition:
+    lines = (_part_detail(c, rule.basis, alert.facts) for c in parts(rule.condition))
+    return "\n".join(line for line in lines if line)
+
+
+def _part_detail(condition: SimpleCondition, basis: Basis, f: Mapping[str, Decimal]) -> str:
+    money = "USD" if basis is Basis.UNDERLYING_USD else "ARS"
+    match condition:
         case PriceBelow():
             return f"Price: {money} {f['price']:,.2f} (threshold {money} {f['threshold']:,.2f})"
         case DropFromHigh(window_days=days):

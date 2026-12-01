@@ -86,3 +86,30 @@ def test_pct_change_above_means_a_rise_of_at_least_that_much() -> None:
 def test_not_enough_history_raises_instead_of_guessing() -> None:
     with pytest.raises(InsufficientDataError):
         evaluate(DropFromHigh(D(10), 90), daily([100, 90]), price=None)
+
+
+# ---- AllOf ----------------------------------------------------------------------------
+def test_all_of_triggers_only_when_every_part_is_true() -> None:
+    from deal_hunter.domain.rules import AllOf
+
+    bars = daily([100] * 9 + [85])  # 15% below the high, RSI 0 (falling at the end)
+    both = AllOf((DropFromHigh(D(10), 8), PriceBelow(D(90))))
+    assert evaluate(both, bars, price=None).triggered
+    one_false = AllOf((DropFromHigh(D(10), 8), PriceBelow(D(80))))
+    assert not evaluate(one_false, bars, price=None).triggered
+
+
+def test_all_of_facts_merge_the_facts_of_every_part() -> None:
+    from deal_hunter.domain.rules import AllOf
+
+    bars = daily([100] * 9 + [85])
+    facts = evaluate(AllOf((DropFromHigh(D(10), 8), PriceBelow(D(90)))), bars, None).facts
+    assert set(facts) == {"high", "last_close", "drop_pct", "price", "threshold"}
+
+
+def test_all_of_with_one_part_lacking_history_raises_instead_of_guessing() -> None:
+    from deal_hunter.domain.rules import AllOf
+
+    cond = AllOf((PriceBelow(D(90)), DropFromHigh(D(10), 90)))
+    with pytest.raises(InsufficientDataError):
+        evaluate(cond, daily([100] * 5), price=D(80))

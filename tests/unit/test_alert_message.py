@@ -84,3 +84,13 @@ def test_explanation_goes_before_the_notice_and_is_optional() -> None:
     assert "Why: It is under the threshold." in with_why
     assert with_why.index("Why:") < with_why.index(NOT_ADVICE)
     assert with_why.rstrip().endswith(NOT_ADVICE)
+
+
+def test_all_of_alert_quotes_the_numbers_of_every_part() -> None:
+    from deal_hunter.domain.rules import AllOf
+
+    cond = AllOf((DropFromHigh(D(10), 90), Rsi(Direction.BELOW, D(30))))
+    facts = {"high": D(12000), "last_close": D(10500), "drop_pct": D("12.5"), "rsi": D("28.4")}
+    text = format_alert(rule(cond), alert(facts), ART)
+    assert "falls 10% from its 90-day high AND RSI(14) below 30" in text
+    assert "12.5% below its 90-day high" in text and "RSI(14) is 28.4" in text

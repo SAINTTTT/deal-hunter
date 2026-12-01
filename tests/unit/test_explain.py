@@ -94,3 +94,22 @@ async def test_price_rule_numbers_are_grounded_too() -> None:
     alert = Alert(1, "k", NOW, {"price": D("9000.00"), "threshold": D(10000)})
     e, _ = explainer(answer("The price of 9,000 is under the 10,000 threshold."))
     assert await e(rule, alert) is not None
+
+
+async def test_all_of_numbers_from_every_part_are_grounded() -> None:
+    from deal_hunter.domain.rules import AllOf, Direction, Rsi
+
+    rule = Rule(
+        OWNER,
+        Instrument("NVDA", Kind.CEDEAR),
+        AllOf((DropFromHigh(D(10), 90), Rsi(Direction.BELOW, D(30)))),
+        id=1,
+    )
+    alert = Alert(
+        1,
+        "k",
+        NOW,
+        {"high": D(12000), "last_close": D(10500), "drop_pct": D("12.5"), "rsi": D("28.4")},
+    )
+    e, _ = explainer(answer("It fell 12.5% from its 90-day high and RSI(14) is 28.4, under 30."))
+    assert await e(rule, alert) is not None

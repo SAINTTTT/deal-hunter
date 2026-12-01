@@ -257,3 +257,49 @@ async def test_delivery_works_without_or_when_the_explainer_has_nothing() -> Non
     svc = w.service(silent)
     await svc.deliver_pending(w.notifier)
     assert "Why:" not in w.notifier.sent[0][1] and NOT_ADVICE in w.notifier.sent[0][1]
+
+
+# ---- AllOf in the service --------------------------------------------------------------
+async def test_all_of_fires_when_every_part_is_true() -> None:
+    from deal_hunter.domain.rules import AllOf
+
+    w = World()
+    await w.prices.upsert_bars(bars(NVDA, [100] * 9 + [85]))
+    await w.quote(80)
+    rule = await w.rule(condition=AllOf((DropFromHigh(D(10), 8), PriceBelow(D(90)))))
+    report = await w.service().evaluate_all()
+    assert report.fired == [rule.id]
+    ((alert, _),) = await w.store.pending()
+    assert {"drop_pct", "price", "threshold"} <= set(alert.facts)
+
+
+async def test_all_of_does_not_fire_if_one_part_is_false() -> None:
+    from deal_hunter.domain.rules import AllOf
+
+    w = World()
+    await w.prices.upsert_bars(bars(NVDA, [100] * 9 + [85]))
+    await w.quote(95)  # not below 90
+    await w.rule(condition=AllOf((DropFromHigh(D(10), 8), PriceBelow(D(90)))))
+    assert (await w.service().evaluate_all()).fired == []
+
+
+async def test_all_of_with_a_live_price_part_skips_on_a_stale_quote() -> None:
+    from deal_hunter.domain.rules import AllOf
+
+    w = World()
+    await w.prices.upsert_bars(bars(NVDA, [100] * 9 + [85]))
+    await w.quote(80, age=timedelta(hours=7))
+    rule = await w.rule(condition=AllOf((DropFromHigh(D(10), 8), PriceBelow(D(90)))))
+    report = await w.service().evaluate_all()
+    assert rule.id in report.skipped and report.fired == []
+
+
+async def test_all_of_skips_when_one_part_lacks_history() -> None:
+    from deal_hunter.domain.rules import AllOf
+
+    w = World()
+    await w.prices.upsert_bars(bars(NVDA, [100] * 5))
+    await w.quote(80)
+    rule = await w.rule(condition=AllOf((DropFromHigh(D(10), 90), PriceBelow(D(90)))))
+    report = await w.service().evaluate_all()
+    assert rule.id in report.skipped and "not enough history" in report.skipped[rule.id or 0]

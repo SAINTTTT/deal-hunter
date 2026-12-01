@@ -30,7 +30,7 @@ from deal_hunter.domain.ports import (
     PriceRepository,
     RuleRepository,
 )
-from deal_hunter.domain.rules import Basis, PriceBelow, Rule
+from deal_hunter.domain.rules import Basis, PriceBelow, Rule, parts
 from deal_hunter.services.messages import format_alert
 
 log = logging.getLogger(__name__)
@@ -123,7 +123,9 @@ class EvaluationService:
         self, rule: Rule, series: Instrument, now: datetime, today: date
     ) -> _Outcome:
         price = None
-        needs_quote = isinstance(rule.condition, PriceBelow) and rule.basis is Basis.ARS
+        needs_quote = rule.basis is Basis.ARS and any(
+            isinstance(c, PriceBelow) for c in parts(rule.condition)
+        )
         if needs_quote:
             quote = await self._prices.get_latest_quote(rule.instrument)
             if quote is None or now - quote.as_of > self._max_quote_age:

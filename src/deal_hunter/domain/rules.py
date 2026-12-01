@@ -100,7 +100,39 @@ class PctChange:
         return f"{verb} {_pct(self.percent)}% over {self.window_days} days"
 
 
-Condition = PriceBelow | DropFromHigh | Rsi | PctChange
+SimpleCondition = PriceBelow | DropFromHigh | Rsi | PctChange
+_SIMPLE_TYPES = (PriceBelow, DropFromHigh, Rsi, PctChange)
+MAX_ALL_OF_PARTS = 3
+
+
+@dataclass(frozen=True)
+class AllOf:
+    """Two or three simple conditions that must ALL be true (logical AND).
+
+    No nesting, no OR, and no repeated type: this keeps the alert "facts" flat (one name
+    per number) and the explanation easy to check. See ADR 0003.
+    """
+
+    conditions: tuple[SimpleCondition, ...]
+
+    def __post_init__(self) -> None:
+        if not 2 <= len(self.conditions) <= MAX_ALL_OF_PARTS:
+            raise ValueError(f"a combination needs 2 to {MAX_ALL_OF_PARTS} conditions")
+        if not all(isinstance(c, _SIMPLE_TYPES) for c in self.conditions):
+            raise ValueError("a combination can only hold simple conditions (no nesting)")
+        if len({type(c) for c in self.conditions}) != len(self.conditions):
+            raise ValueError("a combination cannot repeat the same type of condition")
+
+    def describe(self) -> str:
+        return " AND ".join(c.describe() for c in self.conditions)
+
+
+Condition = SimpleCondition | AllOf
+
+
+def parts(condition: Condition) -> tuple[SimpleCondition, ...]:
+    """The simple conditions inside a condition (itself, if it is already simple)."""
+    return condition.conditions if isinstance(condition, AllOf) else (condition,)
 
 
 @dataclass(frozen=True)

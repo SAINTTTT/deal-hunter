@@ -21,7 +21,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from deal_hunter.domain.alerts import Alert
 from deal_hunter.domain.errors import LlmError
 from deal_hunter.domain.ports import LlmClient
-from deal_hunter.domain.rules import Rule
+from deal_hunter.domain.rules import Rule, parts
 
 log = logging.getLogger(__name__)
 
@@ -53,10 +53,11 @@ def allowed_numbers(rule: Rule, alert: Alert) -> set[Decimal]:
     for fact in alert.facts.values():
         values.add(fact)
         values.add(abs(fact))
-    for f in dataclasses.fields(rule.condition):
-        value = getattr(rule.condition, f.name)
-        if isinstance(value, int | Decimal) and not isinstance(value, bool):
-            values.add(Decimal(value))
+    for part in parts(rule.condition):
+        for f in dataclasses.fields(part):
+            value = getattr(part, f.name)
+            if isinstance(value, int | Decimal) and not isinstance(value, bool):
+                values.add(Decimal(value))
     return values
 
 

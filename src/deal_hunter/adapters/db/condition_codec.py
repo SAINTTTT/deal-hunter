@@ -9,11 +9,21 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import Any
 
-from deal_hunter.domain.rules import Condition, Direction, DropFromHigh, PctChange, PriceBelow, Rsi
+from deal_hunter.domain.rules import (
+    AllOf,
+    Condition,
+    Direction,
+    DropFromHigh,
+    PctChange,
+    PriceBelow,
+    Rsi,
+)
 
 
 def condition_to_json(c: Condition) -> dict[str, Any]:
     match c:
+        case AllOf():
+            raise ValueError("AllOf cannot be stored yet")  # replaced in the next commit
         case PriceBelow():
             return {"type": "price_below", "threshold": str(c.threshold)}
         case DropFromHigh():
