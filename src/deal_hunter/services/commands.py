@@ -107,7 +107,7 @@ def parse_rule_id(args: str, command: str) -> int:
     return int(text)
 
 
-def _basis_label(rule: Rule) -> str:
+def basis_label(rule: Rule) -> str:
     return "USD, US stock" if rule.basis is Basis.UNDERLYING_USD else "ARS"
 
 
@@ -116,7 +116,7 @@ def format_rules(rules: Sequence[Rule]) -> str:
         return "You have no rules. Create one with /alert (see /help)."
     lines = [
         f"#{r.id} {r.instrument.ticker}: {r.condition.describe()} "
-        f"({_basis_label(r)}) - {r.state.value}"
+        f"({basis_label(r)}) - {r.state.value}"
         for r in rules
     ]
     return "\n".join(lines)
@@ -125,6 +125,6 @@ def format_rules(rules: Sequence[Rule]) -> str:
 def format_rule_created(rule: Rule) -> str:
     return (
         f"Rule #{rule.id} created: {rule.instrument.ticker} {rule.condition.describe()} "
-        f"({_basis_label(rule)}).\n"
+        f"({basis_label(rule)}).\n"
         f"After it fires, this rule stays quiet for {rule.cooldown_days} days.\n\n{NOT_ADVICE}"
     )
