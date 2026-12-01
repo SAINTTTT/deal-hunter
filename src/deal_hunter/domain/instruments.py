@@ -9,6 +9,7 @@ from enum import StrEnum
 class Kind(StrEnum):
     STOCK = "stock"  # local BYMA stock
     CEDEAR = "cedear"
+    US_STOCK = "us_stock"  # the stock behind a CEDEAR, priced in USD
 
 
 @dataclass(frozen=True)
