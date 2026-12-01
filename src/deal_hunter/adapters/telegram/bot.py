@@ -11,11 +11,17 @@ from collections.abc import Awaitable, Callable, Sequence
 from datetime import UTC, datetime, tzinfo
 from typing import Any
 
-from aiogram import BaseMiddleware, Bot, Dispatcher, Router
+from aiogram import BaseMiddleware, Bot, Dispatcher, F, Router
 from aiogram.filters import Command, CommandObject
-from aiogram.types import Message, TelegramObject
+from aiogram.types import (
+    CallbackQuery,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    Message,
+    TelegramObject,
+)
 
-from deal_hunter.bootstrap import build_session_factory
+from deal_hunter.bootstrap import build_llm, build_session_factory
 from deal_hunter.config import Settings
 from deal_hunter.domain.instruments import Instrument
 from deal_hunter.domain.lifecycle import mute, unmute
@@ -27,7 +33,14 @@ from deal_hunter.services.commands import (
     parse_alert,
     parse_rule_id,
 )
-from deal_hunter.services.messages import HELP_TEXT, START_TEXT, format_price, last_closed_bar
+from deal_hunter.services.conversation import Ask, Confirm, Conversations
+from deal_hunter.services.messages import (
+    START_TEXT,
+    format_price,
+    help_text,
+    last_closed_bar,
+)
+from deal_hunter.services.parser import RuleParser
 
 log = logging.getLogger(__name__)
 
@@ -56,6 +69,7 @@ def build_router(
     rules: RuleRepository,
     universe: Sequence[Instrument],
     tz: tzinfo,
+    conversations: Conversations | None = None,
 ) -> Router:
     router = Router()
 
@@ -65,7 +79,7 @@ def build_router(
 
     @router.message(Command("help"))
     async def help_(message: Message) -> None:
-        await message.answer(HELP_TEXT)
+        await message.answer(help_text(conversations is not None))
 
     @router.message(Command("price"))
     async def price(message: Message, command: CommandObject) -> None:
@@ -141,6 +155,56 @@ def build_router(
             f"Rule #{rule_id} deleted." if deleted else f"Rule #{rule_id} not found."
         )
 
+    @router.message(F.text & ~F.text.startswith("/"))
+    async def free_text(message: Message) -> None:
+        assert message.from_user is not None and message.text is not None
+        if conversations is None:
+            await message.answer("Natural language rules are off. Use /alert (see /help).")
+            return
+        reply = await conversations.handle_text(message.from_user.id, message.text)
+        if isinstance(reply, Ask):
+            await message.answer(reply.question)
+        elif isinstance(reply, Confirm):
+            await message.answer(
+                f"I understood: {reply.summary}\nCreate this rule?",
+                reply_markup=InlineKeyboardMarkup(
+                    inline_keyboard=[
+                        [
+                            InlineKeyboardButton(
+                                text="Create", callback_data=f"nl:ok:{reply.token}"
+                            ),
+                            InlineKeyboardButton(
+                                text="Cancel", callback_data=f"nl:no:{reply.token}"
+                            ),
+                        ]
+                    ]
+                ),
+            )
+        else:
+            await message.answer(reply.text)
+
+    @router.callback_query(F.data.startswith("nl:"))
+    async def confirm_rule(query: CallbackQuery) -> None:
+        message = query.message
+        if conversations is None or not isinstance(message, Message) or not query.data:
+            await query.answer()
+            return
+        _, action, raw_token = query.data.split(":", 2)
+        await query.answer()
+        if action == "no":
+            conversations.cancel(query.from_user.id)
+            await message.edit_text("Cancelled. Nothing was saved.")
+            return
+        rule = (
+            conversations.confirm(query.from_user.id, int(raw_token))
+            if raw_token.isdigit()
+            else None
+        )
+        if rule is None:
+            await message.edit_text("That proposal expired. Write the rule again.")
+            return
+        await message.edit_text(format_rule_created(await rules.add(rule)))
+
     return router
 
 
@@ -154,14 +218,19 @@ async def run() -> None:
     if not settings.allowed_user_ids():
         raise SystemExit("TELEGRAM_ALLOWED_USER_IDS is empty: nobody could use the bot")
     sessions = build_session_factory(settings)
+    universe = settings.instruments()
+    llm = build_llm(settings)  # None = natural language off
+    conversations = Conversations(RuleParser(llm, universe)) if llm is not None else None
     dp = Dispatcher()
     dp.message.outer_middleware(AllowListMiddleware(settings.allowed_user_ids()))
+    dp.callback_query.outer_middleware(AllowListMiddleware(settings.allowed_user_ids()))
     dp.include_router(
         build_router(
             PostgresPriceRepository(sessions),
             PostgresRuleRepository(sessions),
-            settings.instruments(),
+            universe,
             settings.tzinfo(),
+            conversations,
         )
     )
     bot = Bot(settings.telegram_bot_token.get_secret_value())

@@ -128,3 +128,13 @@ def test_every_alert_example_in_help_is_accepted_by_the_parser() -> None:
     assert len(examples) >= 5
     for example in examples:
         assert parse(example).owner_id == 42, example
+
+
+def test_help_mentions_natural_language_and_privacy_only_when_it_is_on() -> None:
+    from deal_hunter.services.messages import help_text
+
+    off, on = help_text(False), help_text(True)
+    assert "Natural language" not in off
+    assert "Natural language" in on and "Google" in on and "personal data" in on
+    assert on.endswith(NOT_ADVICE) and off.endswith(NOT_ADVICE)
+    assert off == HELP_TEXT

@@ -17,7 +17,7 @@ START_TEXT = (
     "Try /price GGAL or /help.\n\n" + NOT_ADVICE
 )
 
-HELP_TEXT = (
+_HELP_TEMPLATE = (
     "Commands:\n"
     "/price TICKER - latest price I have (example: /price NVDA)\n"
     "/alert - create an alert rule (examples below)\n"
@@ -35,6 +35,7 @@ HELP_TEXT = (
     "Add usd at the end to watch the US stock behind a CEDEAR, in dollars:\n"
     "  /alert NVDA below 120 usd - US stock below USD 120\n"
     "\n"
+    "{natural_language}"
     "Notes:\n"
     "- After an alert fires, that rule stays quiet for 7 days.\n"
     "- Decimals with a dot or a comma, no thousands separators (10000.5 or 10000,5).\n"
@@ -42,6 +43,22 @@ HELP_TEXT = (
     "- Prices come from free public sources and can be delayed or wrong.\n"
     "\n" + NOT_ADVICE
 )
+
+NATURAL_LANGUAGE_HELP = (
+    "Natural language (beta): write the rule in your own words, in Spanish or English, "
+    'for example "avisame si NVDA cae 10% desde su maximo de 3 meses". '
+    "I show what I understood and you confirm before it is saved. "
+    "One condition per rule.\n"
+    "Privacy: your text is sent to Google Gemini (free tier). Google may use it to improve "
+    "its products and people may review it. Do not write personal data.\n"
+    "\n"
+)
+HELP_TEXT = _HELP_TEMPLATE.format(natural_language="")
+
+
+def help_text(natural_language: bool) -> str:
+    """The help message. The natural language section only shows when the feature is on."""
+    return _HELP_TEMPLATE.format(natural_language=NATURAL_LANGUAGE_HELP if natural_language else "")
 
 
 def last_closed_bar(bars: Sequence[Bar], today: date) -> Bar | None:
