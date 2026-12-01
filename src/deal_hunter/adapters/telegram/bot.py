@@ -18,7 +18,15 @@ from aiogram.types import Message, TelegramObject
 from deal_hunter.bootstrap import build_session_factory
 from deal_hunter.config import Settings
 from deal_hunter.domain.instruments import Instrument
-from deal_hunter.domain.ports import PriceRepository
+from deal_hunter.domain.lifecycle import mute, unmute
+from deal_hunter.domain.ports import PriceRepository, RuleRepository
+from deal_hunter.services.commands import (
+    CommandError,
+    format_rule_created,
+    format_rules,
+    parse_alert,
+    parse_rule_id,
+)
 from deal_hunter.services.messages import HELP_TEXT, START_TEXT, format_price, last_closed_bar
 
 log = logging.getLogger(__name__)
@@ -43,7 +51,12 @@ class AllowListMiddleware(BaseMiddleware):
         return await handler(event, data)
 
 
-def build_router(repo: PriceRepository, universe: Sequence[Instrument], tz: tzinfo) -> Router:
+def build_router(
+    prices: PriceRepository,
+    rules: RuleRepository,
+    universe: Sequence[Instrument],
+    tz: tzinfo,
+) -> Router:
     router = Router()
 
     @router.message(Command("start"))
@@ -65,36 +78,97 @@ def build_router(repo: PriceRepository, universe: Sequence[Instrument], tz: tzin
             tracked = ", ".join(sorted({i.ticker for i in universe}))
             await message.answer(f"I do not track {ticker}. Tracked: {tracked}")
             return
-        bars = await repo.get_bars(instrument, limit=3)  # a few, in case today's is provisional
+        bars = await prices.get_bars(instrument, limit=3)  # a few, in case today's is provisional
         today = datetime.now(UTC).astimezone(tz).date()
         text = format_price(
             instrument,
-            await repo.get_latest_quote(instrument),
+            await prices.get_latest_quote(instrument),
             last_closed_bar(bars, today),
-            await repo.get_latest_fx("ccl"),
+            await prices.get_latest_fx("ccl"),
             tz,
         )
         await message.answer(text)
+
+    @router.message(Command("alert"))
+    async def alert(message: Message, command: CommandObject) -> None:
+        assert message.from_user is not None
+        try:
+            rule = parse_alert(command.args or "", message.from_user.id, universe)
+        except CommandError as exc:
+            await message.answer(str(exc))
+            return
+        await message.answer(format_rule_created(await rules.add(rule)))
+
+    @router.message(Command("rules"))
+    async def list_rules(message: Message) -> None:
+        assert message.from_user is not None
+        await message.answer(format_rules(await rules.list_for_owner(message.from_user.id)))
+
+    @router.message(Command("mute"))
+    async def mute_rule(message: Message, command: CommandObject) -> None:
+        await _change_state(message, command, "/mute", mute, "muted")
+
+    @router.message(Command("unmute"))
+    async def unmute_rule(message: Message, command: CommandObject) -> None:
+        await _change_state(message, command, "/unmute", unmute, "active again")
+
+    async def _change_state(
+        message: Message, command: CommandObject, name: str, change: Any, done: str
+    ) -> None:
+        assert message.from_user is not None
+        try:
+            rule_id = parse_rule_id(command.args or "", name)
+        except CommandError as exc:
+            await message.answer(str(exc))
+            return
+        rule = await rules.get(rule_id)
+        if rule is None or rule.owner_id != message.from_user.id:
+            await message.answer(f"Rule #{rule_id} not found.")
+            return
+        await rules.save(change(rule))
+        await message.answer(f"Rule #{rule_id} is {done}.")
+
+    @router.message(Command("delete"))
+    async def delete_rule(message: Message, command: CommandObject) -> None:
+        assert message.from_user is not None
+        try:
+            rule_id = parse_rule_id(command.args or "", "/delete")
+        except CommandError as exc:
+            await message.answer(str(exc))
+            return
+        deleted = await rules.delete(rule_id, message.from_user.id)
+        await message.answer(
+            f"Rule #{rule_id} deleted." if deleted else f"Rule #{rule_id} not found."
+        )
 
     return router
 
 
 async def run() -> None:
     from deal_hunter.adapters.db.repositories import PostgresPriceRepository
+    from deal_hunter.adapters.db.rule_repository import PostgresRuleRepository
 
     settings = Settings()  # type: ignore[call-arg]
     if settings.telegram_bot_token is None:
         raise SystemExit("TELEGRAM_BOT_TOKEN is not set")
     if not settings.allowed_user_ids():
         raise SystemExit("TELEGRAM_ALLOWED_USER_IDS is empty: nobody could use the bot")
-    repo = PostgresPriceRepository(build_session_factory(settings))
+    sessions = build_session_factory(settings)
     dp = Dispatcher()
     dp.message.outer_middleware(AllowListMiddleware(settings.allowed_user_ids()))
-    dp.include_router(build_router(repo, settings.instruments(), settings.tzinfo()))
+    dp.include_router(
+        build_router(
+            PostgresPriceRepository(sessions),
+            PostgresRuleRepository(sessions),
+            settings.instruments(),
+            settings.tzinfo(),
+        )
+    )
     bot = Bot(settings.telegram_bot_token.get_secret_value())
     await dp.start_polling(bot)
 
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
+    logging.getLogger("httpx").setLevel(logging.WARNING)
     asyncio.run(run())

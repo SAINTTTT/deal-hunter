@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from deal_hunter.adapters.providers.data912 import Data912Provider
 from deal_hunter.adapters.providers.http import RetryPolicy, TokenBucket
+from deal_hunter.adapters.providers.twelvedata import TwelveDataProvider
 from deal_hunter.config import Settings
 
 DATA912_URL = "https://data912.com"
@@ -32,5 +33,28 @@ def build_provider(client: httpx.AsyncClient) -> Data912Provider:
     return Data912Provider(
         client,
         bucket=TokenBucket(rate_per_sec=DATA912_RATE_PER_SEC, capacity=DATA912_BURST),
+        retry=RetryPolicy(),
+    )
+
+
+TWELVEDATA_URL = "https://api.twelvedata.com"
+# Free plan: 8 credits per minute. One credit per request: stay a bit under (1 every 8 s).
+TWELVEDATA_RATE_PER_SEC = 1 / 8
+TWELVEDATA_BURST = 1
+
+
+def build_twelvedata_client(api_key: str) -> httpx.AsyncClient:
+    """The key goes in a header, never in the URL (URLs end up in logs)."""
+    return httpx.AsyncClient(
+        base_url=TWELVEDATA_URL,
+        timeout=30.0,
+        headers={"Authorization": f"apikey {api_key}", "User-Agent": "deal-hunter/0.1"},
+    )
+
+
+def build_twelvedata_provider(client: httpx.AsyncClient) -> TwelveDataProvider:
+    return TwelveDataProvider(
+        client,
+        bucket=TokenBucket(rate_per_sec=TWELVEDATA_RATE_PER_SEC, capacity=TWELVEDATA_BURST),
         retry=RetryPolicy(),
     )
