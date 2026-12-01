@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 
 from deal_hunter.domain.errors import ProviderError
 from deal_hunter.domain.instruments import Instrument
-from deal_hunter.domain.ports import MarketDataProvider, PriceRepository
+from deal_hunter.domain.ports import HistoryProvider, MarketDataProvider, PriceRepository
 
 log = logging.getLogger(__name__)
 
@@ -21,6 +21,25 @@ log = logging.getLogger(__name__)
 class SyncReport:
     failed: dict[str, str] = field(default_factory=dict)  # what -> reason
     missing: list[Instrument] = field(default_factory=list)  # asked for, not returned
+
+
+class HistorySyncService:
+    """Daily history for any source that offers it (data912, Twelve Data, ...)."""
+
+    def __init__(self, provider: HistoryProvider, repo: PriceRepository) -> None:
+        self._provider = provider
+        self._repo = repo
+
+    async def sync_daily(self, instruments: Sequence[Instrument]) -> SyncReport:
+        """One request per instrument (the sources have no batch endpoint)."""
+        report = SyncReport()
+        for instrument in instruments:
+            try:
+                await self._repo.upsert_bars(await self._provider.get_daily_bars(instrument))
+            except ProviderError as exc:
+                log.warning("daily sync failed for %s: %s", instrument.ticker, exc)
+                report.failed[instrument.ticker] = str(exc)
+        return report
 
 
 class PriceSyncService:
@@ -35,15 +54,7 @@ class PriceSyncService:
         self._universe = list(universe)
 
     async def sync_daily(self) -> SyncReport:
-        """Daily history per instrument (one request each: the source has no batch)."""
-        report = SyncReport()
-        for instrument in self._universe:
-            try:
-                await self._repo.upsert_bars(await self._provider.get_daily_bars(instrument))
-            except ProviderError as exc:
-                log.warning("daily sync failed for %s: %s", instrument.ticker, exc)
-                report.failed[instrument.ticker] = str(exc)
-        return report
+        return await HistorySyncService(self._provider, self._repo).sync_daily(self._universe)
 
     async def sync_live(self) -> SyncReport:
         """Latest quotes for the universe, plus the CCL and MEP snapshots."""
