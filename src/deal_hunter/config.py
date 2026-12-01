@@ -68,6 +68,13 @@ class Settings(BaseSettings):
     # Optional: without it the US underlying history is not downloaded (underlying_usd rules wait).
     twelvedata_api_key: SecretStr | None = None
 
+    # Natural language rules (stage 3). Empty provider = feature off, /alert still works.
+    llm_provider: str = ""
+    llm_model: str | None = None  # always from env: model names change
+    gemini_api_key: SecretStr | None = None
+    # Safety net for the free-tier quota (counted per local day, in memory).
+    llm_daily_call_limit: int = 200
+
     def db_url(self) -> str:
         return self.database_url.get_secret_value()
 

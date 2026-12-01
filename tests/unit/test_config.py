@@ -44,3 +44,14 @@ def test_timezone_defaults_to_argentina_and_must_be_valid() -> None:
     assert str(settings().tzinfo()) == "America/Argentina/Buenos_Aires"
     with pytest.raises(ValueError):
         settings(timezone="Mars/Olympus").tzinfo()
+
+
+def test_llm_is_off_by_default_and_has_a_daily_limit() -> None:
+    s = settings()
+    assert s.llm_provider == "" and s.llm_model is None
+    assert s.llm_daily_call_limit == 200
+
+
+def test_llm_key_is_hidden_in_repr() -> None:
+    s = settings(gemini_api_key="AIza-SECRET")
+    assert "AIza-SECRET" not in repr(s)
