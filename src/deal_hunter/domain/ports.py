@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from datetime import datetime
-from typing import Protocol
+from typing import Any, Protocol
 
 from deal_hunter.domain.alerts import Alert
 from deal_hunter.domain.instruments import Instrument
+from deal_hunter.domain.llm import LlmResponse
 from deal_hunter.domain.mapping import CedearUnderlying
 from deal_hunter.domain.prices import Bar, FxSnapshot, Quote
 from deal_hunter.domain.rules import Rule
@@ -108,4 +109,18 @@ class MappingRepository(Protocol):
 class Notifier(Protocol):
     async def send(self, chat_id: int, text: str) -> None:
         """Deliver a message. Raises NotificationError if it was not delivered."""
+        ...
+
+
+class LlmClient(Protocol):
+    """Provider-agnostic language model. Swapping Gemini for another vendor is a new adapter."""
+
+    async def complete_json(
+        self, system: str, user: str, json_schema: dict[str, Any] | None = None
+    ) -> LlmResponse:
+        """Ask for a JSON answer. `json_schema` is a hint for providers with structured output.
+
+        The returned text is UNTRUSTED: the caller must parse and validate it.
+        Raises LlmError if the call failed.
+        """
         ...

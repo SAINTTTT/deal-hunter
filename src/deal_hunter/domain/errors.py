@@ -7,3 +7,7 @@ class ProviderError(Exception):
 
 class NotificationError(Exception):
     """A notification could not be delivered (the alert stays pending and is retried)."""
+
+
+class LlmError(Exception):
+    """The language model call failed (network, quota, blocked or empty answer)."""
