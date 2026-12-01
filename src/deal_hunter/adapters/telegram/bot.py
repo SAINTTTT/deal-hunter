@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable, Sequence
+from datetime import UTC, datetime, tzinfo
 from typing import Any
 
 from aiogram import BaseMiddleware, Bot, Dispatcher, Router
@@ -18,7 +19,7 @@ from deal_hunter.bootstrap import build_session_factory
 from deal_hunter.config import Settings
 from deal_hunter.domain.instruments import Instrument
 from deal_hunter.domain.ports import PriceRepository
-from deal_hunter.services.messages import HELP_TEXT, START_TEXT, format_price
+from deal_hunter.services.messages import HELP_TEXT, START_TEXT, format_price, last_closed_bar
 
 log = logging.getLogger(__name__)
 
@@ -42,7 +43,7 @@ class AllowListMiddleware(BaseMiddleware):
         return await handler(event, data)
 
 
-def build_router(repo: PriceRepository, universe: Sequence[Instrument]) -> Router:
+def build_router(repo: PriceRepository, universe: Sequence[Instrument], tz: tzinfo) -> Router:
     router = Router()
 
     @router.message(Command("start"))
@@ -64,12 +65,14 @@ def build_router(repo: PriceRepository, universe: Sequence[Instrument]) -> Route
             tracked = ", ".join(sorted({i.ticker for i in universe}))
             await message.answer(f"I do not track {ticker}. Tracked: {tracked}")
             return
-        bars = await repo.get_bars(instrument, limit=1)
+        bars = await repo.get_bars(instrument, limit=3)  # a few, in case today's is provisional
+        today = datetime.now(UTC).astimezone(tz).date()
         text = format_price(
             instrument,
             await repo.get_latest_quote(instrument),
-            bars[-1] if bars else None,
+            last_closed_bar(bars, today),
             await repo.get_latest_fx("ccl"),
+            tz,
         )
         await message.answer(text)
 
@@ -87,7 +90,7 @@ async def run() -> None:
     repo = PostgresPriceRepository(build_session_factory(settings))
     dp = Dispatcher()
     dp.message.outer_middleware(AllowListMiddleware(settings.allowed_user_ids()))
-    dp.include_router(build_router(repo, settings.instruments()))
+    dp.include_router(build_router(repo, settings.instruments(), settings.tzinfo()))
     bot = Bot(settings.telegram_bot_token.get_secret_value())
     await dp.start_polling(bot)
 

@@ -38,3 +38,9 @@ def test_secrets_are_hidden_in_repr() -> None:
 def test_default_universe_covers_the_spike_instruments() -> None:
     tickers = {i.ticker for i in settings().instruments()}
     assert {"GGAL", "YPFD", "NVDA"} <= tickers
+
+
+def test_timezone_defaults_to_argentina_and_must_be_valid() -> None:
+    assert str(settings().tzinfo()) == "America/Argentina/Buenos_Aires"
+    with pytest.raises(ValueError):
+        settings(timezone="Mars/Olympus").tzinfo()

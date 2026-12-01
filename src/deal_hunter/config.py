@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from datetime import tzinfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -39,12 +42,20 @@ class Settings(BaseSettings):
     # Comma separated Telegram user ids. Empty means nobody can use the bot.
     telegram_allowed_user_ids: str = ""
     tracked_instruments: str = DEFAULT_UNIVERSE
+    # Used to show times to the user. Data and the database always use UTC.
+    timezone: str = "America/Argentina/Buenos_Aires"
 
     def db_url(self) -> str:
         return self.database_url.get_secret_value()
 
     def allowed_user_ids(self) -> set[int]:
         return {int(p) for p in self.telegram_allowed_user_ids.split(",") if p.strip()}
+
+    def tzinfo(self) -> tzinfo:
+        try:
+            return ZoneInfo(self.timezone)
+        except (ZoneInfoNotFoundError, ModuleNotFoundError, ValueError):
+            raise ValueError(f"unknown time zone {self.timezone!r}") from None
 
     def instruments(self) -> list[Instrument]:
         return parse_instruments(self.tracked_instruments)
