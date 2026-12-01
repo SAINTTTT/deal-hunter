@@ -3,3 +3,7 @@ class ProviderError(Exception):
 
     Raised by adapters (after their own retries) and caught by the services.
     """
+
+
+class NotificationError(Exception):
+    """A notification could not be delivered (the alert stays pending and is retried)."""

@@ -5,8 +5,10 @@ from __future__ import annotations
 from collections.abc import Sequence
 from datetime import date, tzinfo
 
+from deal_hunter.domain.alerts import Alert
 from deal_hunter.domain.instruments import Instrument
 from deal_hunter.domain.prices import Bar, FxSnapshot, Quote
+from deal_hunter.domain.rules import Basis, DropFromHigh, PctChange, PriceBelow, Rsi, Rule
 
 NOT_ADVICE = "Not financial advice. This bot only reports prices and rules you set."
 
@@ -46,4 +48,36 @@ def format_price(
         lines.append(f"Last close: ARS {last_bar.close:,.2f} ({last_bar.day.isoformat()})")
     if ccl is not None:
         lines.append(f"CCL dollar: ARS {ccl.value:,.2f}")
+    return "\n".join(lines) + f"\n\n{NOT_ADVICE}"
+
+
+def _detail(rule: Rule, alert: Alert) -> str:
+    """The numbers behind the decision, taken from the alert facts (never recomputed)."""
+    f = alert.facts
+    money = "USD" if rule.basis is Basis.UNDERLYING_USD else "ARS"
+    match rule.condition:
+        case PriceBelow():
+            return f"Price: {money} {f['price']:,.2f} (threshold {money} {f['threshold']:,.2f})"
+        case DropFromHigh(window_days=days):
+            return (
+                f"Last close {money} {f['last_close']:,.2f} is {f['drop_pct']:.1f}% below "
+                f"its {days}-day high of {money} {f['high']:,.2f}"
+            )
+        case Rsi(period=period):
+            return f"RSI({period}) is {f['rsi']:.1f}"
+        case PctChange(window_days=days):
+            return f"Changed {f['change_pct']:+.1f}% over {days} days"
+    return ""
+
+
+def format_alert(rule: Rule, alert: Alert, tz: tzinfo) -> str:
+    local = alert.fired_at.astimezone(tz)
+    what = f"{rule.instrument.ticker}"
+    if rule.basis is Basis.UNDERLYING_USD:
+        what += " (US stock, USD)"
+    lines = [
+        f"ALERT {what}: {rule.condition.describe()}",
+        _detail(rule, alert),
+        f"Checked {local:%Y-%m-%d %H:%M} {local:%Z} (rule #{rule.id})",
+    ]
     return "\n".join(lines) + f"\n\n{NOT_ADVICE}"

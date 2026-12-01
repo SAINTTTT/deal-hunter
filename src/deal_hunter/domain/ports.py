@@ -103,3 +103,9 @@ class MappingRepository(Protocol):
         ...
 
     async def list_all(self) -> list[CedearUnderlying]: ...
+
+
+class Notifier(Protocol):
+    async def send(self, chat_id: int, text: str) -> None:
+        """Deliver a message. Raises NotificationError if it was not delivered."""
+        ...
