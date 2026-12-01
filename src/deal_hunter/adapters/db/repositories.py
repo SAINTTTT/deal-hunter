@@ -14,6 +14,22 @@ from deal_hunter.domain.prices import Bar, FxSnapshot, Quote
 BATCH_SIZE = 1000
 
 
+async def ensure_instrument_ids(
+    session: AsyncSession, instruments: Sequence[Instrument]
+) -> dict[Instrument, int]:
+    """Make sure each instrument has a row and return its id."""
+    unique = set(instruments)
+    if unique:
+        await session.execute(
+            insert(InstrumentRow)
+            .values([{"ticker": i.ticker, "kind": i.kind.value} for i in unique])
+            .on_conflict_do_nothing(constraint="uq_instruments_ticker_kind")
+        )
+    rows = (await session.execute(select(InstrumentRow))).scalars()
+    wanted = {(i.ticker, i.kind.value): i for i in unique}
+    return {wanted[(r.ticker, r.kind)]: r.id for r in rows if (r.ticker, r.kind) in wanted}
+
+
 class PostgresPriceRepository:
     """Implements the PriceRepository port. Each public method is one transaction."""
 
@@ -24,16 +40,7 @@ class PostgresPriceRepository:
     async def _instrument_ids(
         session: AsyncSession, instruments: Sequence[Instrument]
     ) -> dict[Instrument, int]:
-        unique = set(instruments)
-        if unique:
-            await session.execute(
-                insert(InstrumentRow)
-                .values([{"ticker": i.ticker, "kind": i.kind.value} for i in unique])
-                .on_conflict_do_nothing(constraint="uq_instruments_ticker_kind")
-            )
-        rows = (await session.execute(select(InstrumentRow))).scalars()
-        wanted = {(i.ticker, i.kind.value): i for i in unique}
-        return {wanted[(r.ticker, r.kind)]: r.id for r in rows if (r.ticker, r.kind) in wanted}
+        return await ensure_instrument_ids(session, instruments)
 
     async def upsert_bars(self, bars: Sequence[Bar]) -> None:
         if not bars:

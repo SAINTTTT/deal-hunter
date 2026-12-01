@@ -51,7 +51,10 @@ async def engine(migrated_test_url: str) -> AsyncIterator[AsyncEngine]:
     eng = create_async_engine(migrated_test_url)
     async with eng.begin() as conn:
         await conn.execute(
-            text("TRUNCATE price_bars, quotes, fx_snapshots, instruments RESTART IDENTITY CASCADE")
+            text(
+                "TRUNCATE alerts, rules, cedear_underlying, price_bars, quotes, fx_snapshots, "
+                "instruments RESTART IDENTITY CASCADE"
+            )
         )
     yield eng
     await eng.dispose()

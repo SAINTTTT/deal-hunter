@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from datetime import datetime
 from typing import Protocol
 
+from deal_hunter.domain.alerts import Alert
 from deal_hunter.domain.instruments import Instrument
+from deal_hunter.domain.mapping import CedearUnderlying
 from deal_hunter.domain.prices import Bar, FxSnapshot, Quote
+from deal_hunter.domain.rules import Rule
 
 
 class MarketDataProvider(Protocol):
@@ -45,3 +49,49 @@ class PriceRepository(Protocol):
         ...
 
     async def get_latest_fx(self, series: str) -> FxSnapshot | None: ...
+
+
+class RuleRepository(Protocol):
+    async def add(self, rule: Rule) -> Rule:
+        """Store a new rule and return it with its id."""
+        ...
+
+    async def get(self, rule_id: int) -> Rule | None: ...
+
+    async def list_for_owner(self, owner_id: int) -> list[Rule]: ...
+
+    async def list_active(self) -> list[Rule]:
+        """Every rule that is not muted (the ones the worker must evaluate)."""
+        ...
+
+    async def save(self, rule: Rule) -> None:
+        """Persist the rule's state and last_fired_at."""
+        ...
+
+    async def delete(self, rule_id: int, owner_id: int) -> bool:
+        """Delete a rule if it belongs to `owner_id`. False if not found or not theirs."""
+        ...
+
+    async def fire(self, rule: Rule, alert: Alert) -> Alert | None:
+        """Atomically store the alert AND save the rule's new state.
+
+        Returns None (and changes nothing) if an alert with the same dedupe_key already
+        exists: that is how retries and concurrent workers stay idempotent.
+        """
+        ...
+
+
+class AlertRepository(Protocol):
+    async def pending(self) -> list[tuple[Alert, Rule]]:
+        """Alerts not delivered yet, oldest first, with their rule."""
+        ...
+
+    async def mark_delivered(self, alert_id: int, at: datetime) -> None: ...
+
+
+class MappingRepository(Protocol):
+    async def add(self, mapping: CedearUnderlying) -> None:
+        """Store a mapping. The same (cedear, valid_from) again replaces the ratio."""
+        ...
+
+    async def list_all(self) -> list[CedearUnderlying]: ...
