@@ -19,8 +19,8 @@ Early work. This is a portfolio project, built stage by stage.
 | Stage | Status |
 |---|---|
 | 0. Data spike (choose the data sources) | Done. See [ADR 0001](docs/decisions/0001-market-data-source.md) |
-| 1. Foundations (bot, API, database, prices) | Built, waiting for review |
-| 2. Rules engine | Not started |
+| 1. Foundations (bot, API, database, prices) | Done |
+| 2. Rules engine (rules, alerts without duplicates, scheduled worker) | Built, waiting for review. See [ADR 0002](docs/decisions/0002-alerts-and-rule-lifecycle.md) |
 | 3. Natural language rules | Not started |
 | 4. Quality and delivery (evals, traces, Docker) | Not started |
 
@@ -50,7 +50,34 @@ uv run --env-file .env python -m deal_hunter.sync_job   # load prices from data9
 uv run --env-file .env uvicorn deal_hunter.api.main:app  # GET /health
 # Telegram bot: set TELEGRAM_BOT_TOKEN and TELEGRAM_ALLOWED_USER_IDS in .env, then:
 uv run --env-file .env python -m deal_hunter.adapters.telegram.bot
+# Rules on a CEDEAR's US stock need the ratio mapping and a Twelve Data key (optional):
+uv run --env-file .env python -m deal_hunter.seed
+# The worker syncs prices, evaluates rules and sends alerts at RUN_TIMES (weekdays):
+uv run --env-file .env python -m deal_hunter.worker          # on schedule
+uv run --env-file .env python -m deal_hunter.worker --once   # one cycle now
 ```
+
+The bot and the worker are two separate processes. Run times default to 11:15 and 17:30
+(Argentina time) and are configurable with `RUN_TIMES`: check the current BYMA hours on the
+BYMA site, they have changed before.
+
+## Bot commands
+
+Send `/help` in the bot for the same list.
+
+| Command | What it does |
+|---|---|
+| `/price NVDA` | latest price I have, last close and CCL dollar |
+| `/alert NVDA below 10000` | alert when the price is below 10,000 pesos |
+| `/alert NVDA drop 10 90` | falls 10% from its 90-day high |
+| `/alert NVDA rsi below 30` | RSI(14) below 30 (also `above`) |
+| `/alert NVDA change -10 30` | falls 10% over 30 days (`+10` for a rise) |
+| `/alert NVDA below 120 usd` | same rules on the US stock in dollars (CEDEARs only) |
+| `/rules` | your rules, with id and state |
+| `/mute ID`, `/unmute ID` | pause or resume a rule |
+| `/delete ID` | delete a rule |
+
+After an alert fires, that rule stays quiet for 7 days. History rules use closed trading days only.
 
 Checks:
 
@@ -65,9 +92,10 @@ Test coverage: **TBD** (not measured yet).
 ## Architecture (stage 1)
 
 ```
-domain/      pure Python: instruments, prices, ports (interfaces)
-services/    use cases (price sync, bot messages), depend only on the domain
-adapters/    data912 + fake provider, PostgreSQL repositories, Telegram bot
+domain/      pure Python: instruments, prices, indicators (RSI...), rules, rule evaluation,
+             rule state machine, alerts, ports (interfaces)
+services/    use cases (price sync, rule evaluation, worker cycle, schedule, commands, messages)
+adapters/    data912, Twelve Data and fake providers, PostgreSQL repositories, Telegram bot
 bootstrap.py the only place that wires adapters together
 ```
 
