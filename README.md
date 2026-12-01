@@ -20,8 +20,8 @@ Early work. This is a portfolio project, built stage by stage.
 |---|---|
 | 0. Data spike (choose the data sources) | Done. See [ADR 0001](docs/decisions/0001-market-data-source.md) |
 | 1. Foundations (bot, API, database, prices) | Done |
-| 2. Rules engine (rules, alerts without duplicates, scheduled worker) | Built, waiting for review. See [ADR 0002](docs/decisions/0002-alerts-and-rule-lifecycle.md) |
-| 3. Natural language rules | Not started |
+| 2. Rules engine (rules, alerts without duplicates, scheduled worker) | Done. See [ADR 0002](docs/decisions/0002-alerts-and-rule-lifecycle.md) |
+| 3. Natural language rules | Built, waiting for review. See [ADR 0003](docs/decisions/0003-natural-language-rules.md) |
 | 4. Quality and delivery (evals, traces, Docker) | Not started |
 
 Eval accuracy, latency and test coverage: **TBD** (not measured yet).
@@ -79,6 +79,23 @@ Send `/help` in the bot for the same list.
 
 After an alert fires, that rule stays quiet for 7 days. History rules use closed trading days only.
 
+## Natural language rules (optional)
+
+Write the rule in your own words, in Spanish or English, for example
+`avisame si NVDA cae 10% desde su maximo de 3 meses`. The bot shows what it understood and
+saves the rule only after you tap **Create**. If something is missing it asks (at most 2
+questions). The model only proposes a rule: the schema and the domain validate it, and it never
+decides if an alert fires. Alerts may carry a one-line `Why:` written by the model, and it is
+dropped if any number in it is not in the stored facts.
+
+- Needs `LLM_PROVIDER=gemini`, `LLM_MODEL` and `GEMINI_API_KEY` (free tier). Without them the
+  feature is off and `/alert` works as before.
+- **Privacy:** on the Gemini free tier, Google may use the text you send to improve its
+  products and people may review it. Do not write personal data.
+- **Limit:** one condition per rule. "Falls 10% **and** RSI below 30" is not supported yet.
+- Parser accuracy: **TBD**. `evals/parser_cases.jsonl` holds 20 seed cases; the runner that
+  measures them comes in stage 4.
+
 Checks:
 
 ```bash
@@ -89,13 +106,15 @@ uv run --env-file .env pytest -m integration   # needs the database
 
 Test coverage: **TBD** (not measured yet).
 
-## Architecture (stage 1)
+## Architecture
 
 ```
 domain/      pure Python: instruments, prices, indicators (RSI...), rules, rule evaluation,
              rule state machine, alerts, ports (interfaces)
-services/    use cases (price sync, rule evaluation, worker cycle, schedule, commands, messages)
-adapters/    data912, Twelve Data and fake providers, PostgreSQL repositories, Telegram bot
+services/    use cases (price sync, rule evaluation, worker cycle, schedule, commands, messages,
+             rule parser, conversation state, alert explanations)
+adapters/    data912, Twelve Data and fake providers, Gemini and fake LLM, PostgreSQL repositories,
+             Telegram bot
 bootstrap.py the only place that wires adapters together
 ```
 
