@@ -97,6 +97,13 @@ Option 3:
 - [ ] Re-run the spike at different times (open, close, weekend) and record the results.
 - [ ] Revisit this ADR if a source changes its terms, breaks, or if the bot is opened to other users.
 
+## Findings after building the adapter (stage 1)
+
+Real data from data912 found two things the spike did not show:
+
+- **Dirty daily bars.** GGAL, YPFD and PAMP each have one bar on 2012-03-30 with `low > high`. The adapter skips invalid bars and logs a warning, and fails only if more than 5% of a history is invalid.
+- **Today's bar is provisional.** The history includes the current day while the market is open. Bars are stored with an upsert, so the final close replaces it. Rules that need a closed bar must ignore today's bar (stage 2).
+
 ## Interview sentence
 
 "I did not choose a data provider from its docs: I measured coverage, history, freshness and latency of two free sources with one script, found that neither covers everything, and designed the provider port so the gaps can be filled without changing the domain."

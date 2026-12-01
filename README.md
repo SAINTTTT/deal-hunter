@@ -19,7 +19,7 @@ Early work. This is a portfolio project, built stage by stage.
 | Stage | Status |
 |---|---|
 | 0. Data spike (choose the data sources) | Done. See [ADR 0001](docs/decisions/0001-market-data-source.md) |
-| 1. Foundations (bot, API, database, prices) | Not started |
+| 1. Foundations (bot, API, database, prices) | Built, waiting for review |
 | 2. Rules engine | Not started |
 | 3. Natural language rules | Not started |
 | 4. Quality and delivery (evals, traces, Docker) | Not started |
@@ -36,6 +36,44 @@ Eval accuracy, latency and test coverage: **TBD** (not measured yet).
 | Finnhub (free plan) | Optional live quote of the US underlying stock |
 
 Why these and not others, with measurements and trade-offs: [docs/decisions/0001-market-data-source.md](docs/decisions/0001-market-data-source.md). Each source has its own terms of use and rate limits; check them before using the data for anything beyond personal use.
+
+## Run it locally
+
+Requires Python 3.12+, [uv](https://docs.astral.sh/uv/) and Docker.
+
+```bash
+cp .env.example .env                  # set POSTGRES_PASSWORD and DATABASE_URL (same password)
+docker-compose up -d db               # PostgreSQL only (use `docker compose` on newer Docker)
+uv sync
+uv run --env-file .env alembic upgrade head          # create the tables
+uv run --env-file .env python -m deal_hunter.sync_job   # load prices from data912
+uv run --env-file .env uvicorn deal_hunter.api.main:app  # GET /health
+# Telegram bot: set TELEGRAM_BOT_TOKEN and TELEGRAM_ALLOWED_USER_IDS in .env, then:
+uv run --env-file .env python -m deal_hunter.adapters.telegram.bot
+```
+
+Checks:
+
+```bash
+uv run ruff check . && uv run ruff format --check . && uv run mypy
+uv run pytest                          # unit and contract tests, no network
+uv run --env-file .env pytest -m integration   # needs the database
+```
+
+Test coverage: **TBD** (not measured yet).
+
+## Architecture (stage 1)
+
+```
+domain/      pure Python: instruments, prices, ports (interfaces)
+services/    use cases (price sync, bot messages), depend only on the domain
+adapters/    data912 + fake provider, PostgreSQL repositories, Telegram bot
+bootstrap.py the only place that wires adapters together
+```
+
+The domain does not import any framework. Data sources and storage are adapters behind
+interfaces, so a source can be replaced without touching the logic. Every request to a
+data source goes through a token bucket and a bounded retry with exponential backoff and jitter.
 
 ## Run the stage 0 spike
 
