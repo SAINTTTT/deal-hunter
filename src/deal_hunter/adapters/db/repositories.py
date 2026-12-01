@@ -10,6 +10,9 @@ from deal_hunter.adapters.db.models import FxSnapshotRow, InstrumentRow, PriceBa
 from deal_hunter.domain.instruments import Instrument
 from deal_hunter.domain.prices import Bar, FxSnapshot, Quote
 
+# 1000 rows x 7 columns = 7000 parameters, well under the 32767 limit.
+BATCH_SIZE = 1000
+
 
 class PostgresPriceRepository:
     """Implements the PriceRepository port. Each public method is one transaction."""
@@ -37,26 +40,30 @@ class PostgresPriceRepository:
             return
         async with self._sessions() as session, session.begin():
             ids = await self._instrument_ids(session, [b.instrument for b in bars])
-            stmt = insert(PriceBarRow).values(
-                [
-                    {
-                        "instrument_id": ids[b.instrument],
-                        "day": b.day,
-                        "open": b.open,
-                        "high": b.high,
-                        "low": b.low,
-                        "close": b.close,
-                        "volume": b.volume,
-                    }
-                    for b in bars
-                ]
-            )
-            await session.execute(
-                stmt.on_conflict_do_update(
-                    index_elements=["instrument_id", "day"],
-                    set_={c: stmt.excluded[c] for c in ("open", "high", "low", "close", "volume")},
+            rows = [
+                {
+                    "instrument_id": ids[b.instrument],
+                    "day": b.day,
+                    "open": b.open,
+                    "high": b.high,
+                    "low": b.low,
+                    "close": b.close,
+                    "volume": b.volume,
+                }
+                for b in bars
+            ]
+            # PostgreSQL allows at most 32767 parameters per statement: insert in batches
+            # (same transaction, so it is still all-or-nothing).
+            for start in range(0, len(rows), BATCH_SIZE):
+                stmt = insert(PriceBarRow).values(rows[start : start + BATCH_SIZE])
+                await session.execute(
+                    stmt.on_conflict_do_update(
+                        index_elements=["instrument_id", "day"],
+                        set_={
+                            c: stmt.excluded[c] for c in ("open", "high", "low", "close", "volume")
+                        },
+                    )
                 )
-            )
 
     async def get_bars(self, instrument: Instrument, limit: int | None = None) -> list[Bar]:
         async with self._sessions() as session:

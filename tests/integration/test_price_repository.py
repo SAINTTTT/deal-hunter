@@ -1,6 +1,6 @@
 """Repository behavior against a real PostgreSQL. Run with: uv run pytest -m integration"""
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -70,3 +70,23 @@ async def test_fx_snapshots_build_a_series_and_ignore_exact_duplicates(session_f
     latest = await repo.get_latest_fx("ccl")
     assert latest is not None and latest.value == Decimal("1750.0")
     assert await repo.get_latest_fx("mep") is None
+
+
+async def test_a_long_history_is_stored_in_batches(session_factory) -> None:  # type: ignore[no-untyped-def]
+    # A 25-year history (6000+ bars) exceeds PostgreSQL's 32767 parameters per statement.
+    repo = PostgresPriceRepository(session_factory)
+    start = date(2000, 1, 1)
+    bars = [
+        Bar(
+            GGAL,
+            start + timedelta(days=i),
+            Decimal(10),
+            Decimal(12),
+            Decimal(9),
+            Decimal(11),
+            Decimal(1),
+        )
+        for i in range(6500)
+    ]
+    await repo.upsert_bars(bars)
+    assert len(await repo.get_bars(GGAL)) == 6500
