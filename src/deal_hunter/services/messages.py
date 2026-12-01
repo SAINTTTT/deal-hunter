@@ -106,7 +106,7 @@ def _detail(rule: Rule, alert: Alert) -> str:
     return ""
 
 
-def format_alert(rule: Rule, alert: Alert, tz: tzinfo) -> str:
+def format_alert(rule: Rule, alert: Alert, tz: tzinfo, explanation: str | None = None) -> str:
     local = alert.fired_at.astimezone(tz)
     what = f"{rule.instrument.ticker}"
     if rule.basis is Basis.UNDERLYING_USD:
@@ -114,6 +114,7 @@ def format_alert(rule: Rule, alert: Alert, tz: tzinfo) -> str:
     lines = [
         f"ALERT {what}: {rule.condition.describe()}",
         _detail(rule, alert),
+        *([f"Why: {explanation}"] if explanation else []),
         f"Checked {local:%Y-%m-%d %H:%M} {local:%Z} (rule #{rule.id})",
     ]
     return "\n".join(lines) + f"\n\n{NOT_ADVICE}"

@@ -3,6 +3,7 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
+from deal_hunter.domain.alerts import Alert
 from deal_hunter.domain.instruments import Instrument, Kind
 from deal_hunter.domain.mapping import CedearUnderlying
 from deal_hunter.domain.prices import Bar, Quote
@@ -13,7 +14,7 @@ from deal_hunter.domain.rules import (
     Rule,
     RuleState,
 )
-from deal_hunter.services.evaluation import EvaluationService
+from deal_hunter.services.evaluation import EvaluationService, Explainer
 from deal_hunter.services.messages import NOT_ADVICE
 from tests.fakes import (
     FakeNotifier,
@@ -50,7 +51,7 @@ class World:
         self.now = now
         self.notifier = FakeNotifier()
 
-    def service(self) -> EvaluationService:
+    def service(self, explainer: Explainer | None = None) -> EvaluationService:
         return EvaluationService(
             rules=self.store,
             alerts=self.store,
@@ -58,6 +59,7 @@ class World:
             mappings=self.mappings,
             now=lambda: self.now,
             tz=ART,
+            explainer=explainer,
         )
 
     async def quote(self, price: int, age: timedelta = timedelta(minutes=5)) -> None:
@@ -225,3 +227,33 @@ async def test_a_failed_delivery_stays_pending_and_is_retried_later() -> None:
     report = await service.deliver_pending(down)
     assert report.failed == 1 and report.sent == 0 and len(await w.store.pending()) == 1
     assert (await service.deliver_pending(w.notifier)).sent == 1  # Telegram is back
+
+
+async def test_delivery_adds_the_explanation_when_there_is_one() -> None:
+    w = World()
+    await w.prices.upsert_bars(bars(NVDA, [11000, 11000]))
+    await w.quote(9000)
+    await w.rule()
+    await w.service().evaluate_all()
+
+    async def explainer(rule: Rule, alert: Alert) -> str | None:
+        return "It is under the threshold."
+
+    svc = w.service(explainer)
+    await svc.deliver_pending(w.notifier)
+    assert "Why: It is under the threshold." in w.notifier.sent[0][1]
+
+
+async def test_delivery_works_without_or_when_the_explainer_has_nothing() -> None:
+    w = World()
+    await w.prices.upsert_bars(bars(NVDA, [11000, 11000]))
+    await w.quote(9000)
+    await w.rule()
+    await w.service().evaluate_all()
+
+    async def silent(rule: Rule, alert: Alert) -> str | None:
+        return None
+
+    svc = w.service(silent)
+    await svc.deliver_pending(w.notifier)
+    assert "Why:" not in w.notifier.sent[0][1] and NOT_ADVICE in w.notifier.sent[0][1]

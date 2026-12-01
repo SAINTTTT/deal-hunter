@@ -74,3 +74,13 @@ def test_underlying_alerts_say_the_price_is_the_us_stock_in_dollars() -> None:
         ART,
     )
     assert "USD 95.50" in text and "US stock" in text
+
+
+def test_explanation_goes_before_the_notice_and_is_optional() -> None:
+    r, a = rule(PriceBelow(D(10000))), alert({"price": D(9000), "threshold": D(10000)})
+    plain = format_alert(r, a, ART)
+    with_why = format_alert(r, a, ART, explanation="It is under the threshold.")
+    assert "Why:" not in plain
+    assert "Why: It is under the threshold." in with_why
+    assert with_why.index("Why:") < with_why.index(NOT_ADVICE)
+    assert with_why.rstrip().endswith(NOT_ADVICE)

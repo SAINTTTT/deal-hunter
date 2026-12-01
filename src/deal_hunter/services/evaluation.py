@@ -11,7 +11,7 @@ message goes out again. We prefer a repeated alert to a lost one.
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, tzinfo
 from enum import Enum
@@ -34,6 +34,9 @@ from deal_hunter.domain.rules import Basis, PriceBelow, Rule
 from deal_hunter.services.messages import format_alert
 
 log = logging.getLogger(__name__)
+
+# Optional: returns a checked explanation for an alert, or None (then the plain text is sent).
+Explainer = Callable[[Rule, Alert], Awaitable[str | None]]
 
 # A live quote older than this is not "the price now": skip the rule instead of guessing.
 MAX_QUOTE_AGE = timedelta(hours=6)
@@ -75,6 +78,7 @@ class EvaluationService:
         now: Callable[[], datetime],
         tz: tzinfo,
         max_quote_age: timedelta = MAX_QUOTE_AGE,
+        explainer: Explainer | None = None,
     ) -> None:
         self._rules = rules
         self._alerts = alerts
@@ -83,6 +87,7 @@ class EvaluationService:
         self._now = now
         self._tz = tz
         self._max_quote_age = max_quote_age
+        self._explainer = explainer
 
     async def evaluate_all(self) -> EvalReport:
         now = self._now()
@@ -147,8 +152,9 @@ class EvaluationService:
         report = DeliveryReport()
         for alert, rule in await self._alerts.pending():
             assert alert.id is not None
+            explanation = await self._explainer(rule, alert) if self._explainer else None
             try:
-                await notifier.send(rule.owner_id, format_alert(rule, alert, self._tz))
+                await notifier.send(rule.owner_id, format_alert(rule, alert, self._tz, explanation))
             except NotificationError as exc:
                 log.warning("could not deliver alert %s: %s", alert.id, exc)
                 report.failed += 1

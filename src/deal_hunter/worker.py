@@ -22,6 +22,7 @@ from deal_hunter.adapters.db.rule_repository import (
 from deal_hunter.adapters.telegram.notifier import TelegramNotifier
 from deal_hunter.bootstrap import (
     build_http_client,
+    build_llm,
     build_provider,
     build_session_factory,
     build_twelvedata_client,
@@ -30,6 +31,7 @@ from deal_hunter.bootstrap import (
 from deal_hunter.config import Settings
 from deal_hunter.services.cycle import Cycle, CycleReport
 from deal_hunter.services.evaluation import EvaluationService
+from deal_hunter.services.explain import AlertExplainer
 from deal_hunter.services.schedule import next_run
 from deal_hunter.services.sync import HistorySyncService, PriceSyncService
 
@@ -66,8 +68,15 @@ async def run(once: bool) -> None:
     def now() -> datetime:
         return datetime.now(UTC)
 
+    llm = build_llm(settings)  # None = plain alert texts, no language model
     evaluation = EvaluationService(
-        rules, PostgresAlertRepository(sessions), prices, mappings, now, tz
+        rules,
+        PostgresAlertRepository(sessions),
+        prices,
+        mappings,
+        now,
+        tz,
+        explainer=AlertExplainer(llm) if llm is not None else None,
     )
     cycle = Cycle(
         price_sync=PriceSyncService(build_provider(data_client), prices, settings.instruments()),
