@@ -19,11 +19,11 @@ from typing import Any
 import httpx
 
 from deal_hunter.adapters.providers.http import (
-    ProviderError,
     RetryPolicy,
     TokenBucket,
     send_with_retry,
 )
+from deal_hunter.domain.errors import ProviderError
 from deal_hunter.domain.instruments import Instrument, Kind
 from deal_hunter.domain.prices import Bar, FxSnapshot, Quote
 

@@ -12,7 +12,8 @@ import httpx
 import pytest
 
 from deal_hunter.adapters.providers.data912 import Data912Provider
-from deal_hunter.adapters.providers.http import ProviderError, RetryPolicy, TokenBucket
+from deal_hunter.adapters.providers.http import RetryPolicy, TokenBucket
+from deal_hunter.domain.errors import ProviderError
 from deal_hunter.domain.instruments import Instrument, Kind
 
 FIXTURES = Path(__file__).parent / "fixtures" / "data912"

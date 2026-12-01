@@ -6,11 +6,11 @@ import httpx
 import pytest
 
 from deal_hunter.adapters.providers.http import (
-    ProviderError,
     RetryPolicy,
     TokenBucket,
     send_with_retry,
 )
+from deal_hunter.domain.errors import ProviderError
 
 
 class FakeTime:

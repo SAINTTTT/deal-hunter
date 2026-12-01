@@ -13,12 +13,10 @@ from dataclasses import dataclass, field
 
 import httpx
 
+from deal_hunter.domain.errors import ProviderError
+
 Sleep = Callable[[float], Awaitable[None]]
 RETRY_STATUS = frozenset({429, 500, 502, 503, 504})
-
-
-class ProviderError(Exception):
-    """A data provider failed in a way retrying will not fix (or retries ran out)."""
 
 
 class TokenBucket:
