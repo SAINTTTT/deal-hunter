@@ -1,0 +1,62 @@
+[
+ {
+  "ticker_usa": "NVDA",
+  "ticker_ar": "NVDA",
+  "CCL_bid": 1754.639,
+  "CCL_ask": 1757.9016,
+  "CCL_close": 1754.524,
+  "CCL_mark": 1756.2703,
+  "ars_volume": 22121120550.0,
+  "volume_rank": 1.0,
+  "arg_panel": "cedear",
+  "usa_panel": "stock"
+ },
+ {
+  "ticker_usa": "GGAL",
+  "ticker_ar": "GGAL",
+  "CCL_bid": 1752.3124,
+  "CCL_ask": 1755.8299,
+  "CCL_close": 1755.228,
+  "CCL_mark": 1754.0703,
+  "ars_volume": 15837721600.0,
+  "volume_rank": 3.0,
+  "arg_panel": "stock",
+  "usa_panel": "adr"
+ },
+ {
+  "ticker_usa": "MU",
+  "ticker_ar": "MU",
+  "CCL_bid": 1750.8414,
+  "CCL_ask": 1752.6302,
+  "CCL_close": 1752.9089,
+  "CCL_mark": 1751.7356,
+  "ars_volume": 14793367050.0,
+  "volume_rank": 4.0,
+  "arg_panel": "cedear",
+  "usa_panel": "stock"
+ },
+ {
+  "ticker_usa": "GOOGL",
+  "ticker_ar": "GOOGL",
+  "CCL_bid": 1753.114,
+  "CCL_ask": 1757.6353,
+  "CCL_close": 1757.9924,
+  "CCL_mark": 1755.3743,
+  "ars_volume": 8649450050.0,
+  "volume_rank": 5.0,
+  "arg_panel": "cedear",
+  "usa_panel": "stock"
+ },
+ {
+  "ticker_usa": "BMA",
+  "ticker_ar": "BMA",
+  "CCL_bid": 1745.3595,
+  "CCL_ask": 1762.0345,
+  "CCL_close": 1755.6561,
+  "CCL_mark": 1753.6638,
+  "ars_volume": 5940493400.0,
+  "volume_rank": 6.0,
+  "arg_panel": "stock",
+  "usa_panel": "adr"
+ }
+]
