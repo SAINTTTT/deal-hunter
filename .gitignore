@@ -1,3 +1,8 @@
 spike/results/
 .env
 CLAUDE.md
+.venv/
+__pycache__/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
