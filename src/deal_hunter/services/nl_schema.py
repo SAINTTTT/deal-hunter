@@ -18,6 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
 from deal_hunter.domain.instruments import Instrument
 from deal_hunter.domain.rules import (
+    AllOf,
     Basis,
     Condition,
     Direction,
@@ -26,6 +27,7 @@ from deal_hunter.domain.rules import (
     PriceBelow,
     Rsi,
     Rule,
+    SimpleCondition,
 )
 
 MAX_WINDOW_DAYS = 1825  # five years: beyond that we would not have the history anyway
@@ -67,8 +69,20 @@ class PctChangeC(_Strict):
     window_days: Days
 
 
-CandidateCondition = Annotated[
+SimpleCandidate = Annotated[
     PriceBelowC | DropFromHighC | RsiC | PctChangeC, Field(discriminator="type")
+]
+
+
+class AllOfC(_Strict):
+    """Several simple conditions that must all hold. No nesting: parts are simple only."""
+
+    type: Literal["all_of"]
+    conditions: Annotated[list[SimpleCandidate], Field(min_length=2, max_length=3)]
+
+
+CandidateCondition = Annotated[
+    PriceBelowC | DropFromHighC | RsiC | PctChangeC | AllOfC, Field(discriminator="type")
 ]
 
 
@@ -128,6 +142,12 @@ def parse_answer(text: str) -> RuleAnswer | ClarificationAnswer | UnsupportedAns
 
 
 def _condition(c: CandidateCondition) -> Condition:
+    if isinstance(c, AllOfC):
+        return AllOf(tuple(_simple(p) for p in c.conditions))
+    return _simple(c)
+
+
+def _simple(c: PriceBelowC | DropFromHighC | RsiC | PctChangeC) -> SimpleCondition:
     match c:
         case PriceBelowC():
             return PriceBelow(c.threshold)

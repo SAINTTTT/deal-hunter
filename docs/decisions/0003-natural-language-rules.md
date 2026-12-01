@@ -28,7 +28,7 @@ Users write rules in Spanish or English ("avisame si NVDA cae 10% desde su maxim
 - **Native structured output / response schema of the provider.** Gemini supports only a subset of JSON Schema and it ties us to one vendor. We validate ourselves anyway, so we do not send the schema.
 - **Tool calling.** The model would call "create_rule" itself. Rejected: it gives the model an action, which is the opposite of principle 1.
 - **Fine-tuned or local model.** Too much work for the value in a one-user project.
-- **Combined conditions (AND/OR) now.** See limitations.
+- **OR and nested combinations.** More power, but harder to test and to explain in an alert. Not now.
 
 ## Free tier terms (read this before using it with real data)
 
@@ -38,8 +38,9 @@ Users write rules in Spanish or English ("avisame si NVDA cae 10% desde su maxim
 
 ## Limitations and open problems
 
-- **One condition per rule.** "Falls 10% **and** RSI below 30" (the example in the README idea) is answered with `unsupported`. Supporting it needs an `AllOf` condition in the domain, the database codec and the evaluation. Not done: it needs Aaron's OK because it changes the schema.
-- **No accuracy number yet.** `evals/parser_cases.jsonl` has 20 seed cases (10 rules, 4 clarifications, 6 unsupported) and a test that checks the file is well formed. Running them against the real model and reporting accuracy is stage 4. Until then the README says TBD.
+- **AND only, 2 to 3 parts, no repeated type.** `AllOf` keeps the alert facts flat (one name per number), so the alert text and the explanation check are unchanged. OR, nesting and two conditions of the same type (for example two price levels) are answered with `unsupported`: create one rule for each. `/alert` stays single-condition. The rule is stored as JSON with a type tag, so no migration was needed and old rows still load.
+- **The small free model is not perfect with combinations.** In manual tries with 4 messages, the first two prompt versions wrongly refused a valid price + percent-change AND, claiming "same type". A third version, with one more example and a sentence listing the four types, answered all 4 messages correctly. That is a handful of samples and I tuned the prompt on them: the real number comes from the stage 4 eval.
+- **No accuracy number yet.** `evals/parser_cases.jsonl` has 23 seed cases (12 rules, 4 clarifications, 7 unsupported) and a test that checks the file is well formed. Running them against the real model and reporting accuracy is stage 4. Until then the README says TBD.
 - **Tickers are matched by the model and then checked by code.** A wrong but valid ticker would still be shown in the confirmation, which is why we always confirm.
 - **In-memory state and counters.** A restart forgets a pending clarification. The bot and the worker are separate processes with their own daily counters, so the real cap is up to 2 times the setting.
 - **Explanations call the model again on each delivery retry.**

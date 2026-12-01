@@ -153,3 +153,47 @@ def test_a_ticker_we_do_not_track_is_rejected_even_if_it_looks_real() -> None:
 def test_domain_rules_still_apply_to_what_the_model_proposed() -> None:
     with pytest.raises(CandidateRejectedError, match="underlying"):
         convert({"type": "price_below", "threshold": 100}, ticker="GGAL", basis="underlying_usd")
+
+
+# ---- combined conditions (all_of) -------------------------------------------------------
+DROP = {"type": "drop_from_high", "percent": 10, "window_days": 90}
+RSI = {"type": "rsi", "direction": "below", "threshold": 30}
+PRICE = {"type": "price_below", "threshold": 100}
+
+
+def all_of(*parts: dict[str, object]) -> dict[str, object]:
+    return {"type": "all_of", "conditions": list(parts)}
+
+
+def test_all_of_converts_to_the_domain_condition() -> None:
+    from deal_hunter.domain.rules import AllOf
+
+    rule = convert(all_of(DROP, RSI))
+    assert rule.condition == AllOf((DropFromHigh(D(10), 90), Rsi(Direction.BELOW, D(30))))
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        all_of(DROP),  # one part
+        all_of(
+            DROP,
+            RSI,
+            PRICE,
+            {"type": "pct_change", "direction": "below", "percent": 5, "window_days": 7},
+        ),
+        all_of(DROP, all_of(RSI, PRICE)),  # nested
+        {"type": "all_of", "conditions": [DROP, RSI], "operator": "or"},  # invented field
+        {"type": "any_of", "conditions": [DROP, RSI]},  # OR is not supported
+        {"type": "all_of"},
+    ],
+)
+def test_bad_combinations_are_invalid_answers(bad: dict[str, object]) -> None:
+    with pytest.raises(InvalidAnswerError):
+        parse_answer(rule_json(bad))
+
+
+def test_a_combination_that_repeats_a_type_is_rejected_by_the_domain() -> None:
+    other_drop = {"type": "drop_from_high", "percent": 20, "window_days": 30}
+    with pytest.raises(CandidateRejectedError, match="repeat"):
+        convert(all_of(DROP, other_drop))

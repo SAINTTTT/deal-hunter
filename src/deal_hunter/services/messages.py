@@ -58,7 +58,7 @@ NATURAL_LANGUAGE_HELP = (
     "Natural language (beta): write the rule in your own words, in Spanish or English, "
     'for example "avisame si NVDA cae 10% desde su maximo de 3 meses". '
     "I show what I understood and you confirm before it is saved. "
-    "One condition per rule.\n"
+    "You can combine 2 or 3 conditions with AND (not OR).\n"
     "Privacy: your text is sent to Google Gemini (free tier). Google may use it to improve "
     "its products and people may review it. Do not write personal data.\n"
     "\n"

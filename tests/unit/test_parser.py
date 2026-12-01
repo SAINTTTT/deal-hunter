@@ -114,3 +114,30 @@ async def test_empty_or_oversized_messages_never_reach_the_model() -> None:
     assert isinstance(await p.parse("   ", OWNER), Failed)
     assert isinstance(await p.parse("x" * 2000, OWNER), Failed)
     assert llm.calls == []
+
+
+async def test_a_combined_message_becomes_one_proposal_with_both_parts() -> None:
+    from deal_hunter.domain.rules import AllOf
+
+    answer = rule_answer(
+        type="all_of",
+        conditions=[
+            {"type": "drop_from_high", "percent": 10, "window_days": 90},
+            {"type": "rsi", "direction": "below", "threshold": 30},
+        ],
+    )
+    p, _ = parser(answer)
+    result = await p.parse(
+        "avisame si NVDA cae 10% desde su maximo de 3 meses y el RSI baja de 30", OWNER
+    )
+    assert isinstance(result, Proposal) and isinstance(result.rule.condition, AllOf)
+    assert "AND" in result.summary and "RSI(14) below 30" in result.summary
+
+
+async def test_the_prompt_allows_and_but_not_or() -> None:
+    p, llm = parser(rule_answer())
+    await p.parse("x", OWNER)
+    system = llm.calls[0][0]
+    assert "all_of" in system
+    assert "cannot be combined yet" not in system
+    assert "OR" in system and "unsupported" in system

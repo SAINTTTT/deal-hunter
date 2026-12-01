@@ -92,8 +92,10 @@ dropped if any number in it is not in the stored facts.
   feature is off and `/alert` works as before.
 - **Privacy:** on the Gemini free tier, Google may use the text you send to improve its
   products and people may review it. Do not write personal data.
-- **Limit:** one condition per rule. "Falls 10% **and** RSI below 30" is not supported yet.
-- Parser accuracy: **TBD**. `evals/parser_cases.jsonl` holds 20 seed cases; the runner that
+- **Combining:** 2 or 3 conditions of different types with AND, for example "falls 10% from its
+  3-month high **and** RSI below 30". OR is not supported: create one rule for each. `/alert`
+  takes one condition only.
+- Parser accuracy: **TBD**. `evals/parser_cases.jsonl` holds 23 seed cases; the runner that
   measures them comes in stage 4.
 
 Checks:
