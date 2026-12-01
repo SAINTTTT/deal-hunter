@@ -54,4 +54,4 @@ All configuration comes from environment variables. See [.env.example](.env.exam
 
 ## License
 
-Not added yet.
+MIT. See [LICENSE](LICENSE).
