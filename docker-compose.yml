@@ -1,0 +1,21 @@
+# Local PostgreSQL only. The app itself is not containerized until stage 4.
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: deal-hunter-db
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-dealhunter}
+      POSTGRES_DB: ${POSTGRES_DB:-dealhunter}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5443}:5432"  # localhost only; 5443 avoids clashing with other local databases
+    volumes:
+      - dealhunter-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-dealhunter} -d ${POSTGRES_DB:-dealhunter}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  dealhunter-pgdata:
