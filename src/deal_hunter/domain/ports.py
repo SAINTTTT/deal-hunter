@@ -13,6 +13,14 @@ from deal_hunter.domain.prices import Bar, FxSnapshot, Quote
 from deal_hunter.domain.rules import Rule
 
 
+class HistoryProvider(Protocol):
+    """A source that only gives daily history (e.g. the US underlying stocks)."""
+
+    async def get_daily_bars(self, instrument: Instrument) -> list[Bar]:
+        """Daily history, oldest first. Raises if the source has no history for it."""
+        ...
+
+
 class MarketDataProvider(Protocol):
     async def get_quotes(self, instruments: Sequence[Instrument]) -> list[Quote]:
         """Latest price of each instrument.

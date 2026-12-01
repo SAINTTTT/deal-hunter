@@ -149,3 +149,13 @@ async def test_too_many_dirty_bars_means_the_source_is_broken() -> None:
     provider, _ = make_provider({"/historical/stocks/GGAL": rows})
     with pytest.raises(ProviderError, match="invalid bars"):
         await provider.get_daily_bars(Instrument("GGAL", Kind.STOCK))
+
+
+async def test_kinds_data912_does_not_serve_are_a_clear_error() -> None:
+    provider, seen = make_provider({})
+    us = Instrument("AAPL", Kind.US_STOCK)
+    with pytest.raises(ProviderError, match="does not serve"):
+        await provider.get_daily_bars(us)
+    with pytest.raises(ProviderError, match="does not serve"):
+        await provider.get_quotes([us])
+    assert seen == []
