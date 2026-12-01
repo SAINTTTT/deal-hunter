@@ -8,6 +8,7 @@ Known quirks, found in the stage 0 spike:
 
 from __future__ import annotations
 
+import logging
 import statistics
 from collections import defaultdict
 from collections.abc import Callable, Iterator, Sequence
@@ -32,6 +33,10 @@ HISTORY_PATH = {Kind.STOCK: "stocks", Kind.CEDEAR: "cedears"}
 # series -> (price field, volume field)
 FX_FIELDS = {"ccl": ("CCL_mark", "ars_volume"), "mep": ("mark", "v_ars")}
 FX_TOP_N = 15
+# Above this share of dirty rows we stop trusting the source instead of silently dropping data.
+MAX_INVALID_BAR_RATIO = 0.05
+
+log = logging.getLogger(__name__)
 
 
 @contextmanager
@@ -93,19 +98,28 @@ class Data912Provider:
         rows = await self._get_json(path)
         if not isinstance(rows, list) or not rows:
             raise ProviderError(f"no history for {instrument.ticker}")
+        bars: list[Bar] = []
+        invalid = 0
         with _expect_format(path):
-            bars = [
-                Bar(
-                    instrument=instrument,
-                    day=date.fromisoformat(r["date"]),
-                    open=_dec(r["o"]),
-                    high=_dec(r["h"]),
-                    low=_dec(r["l"]),
-                    close=_dec(r["c"]),
-                    volume=_dec(r["v"]),
-                )
-                for r in rows
-            ]
+            for r in rows:
+                try:
+                    bars.append(
+                        Bar(
+                            instrument=instrument,
+                            day=date.fromisoformat(r["date"]),
+                            open=_dec(r["o"]),
+                            high=_dec(r["h"]),
+                            low=_dec(r["l"]),
+                            close=_dec(r["c"]),
+                            volume=_dec(r["v"]),
+                        )
+                    )
+                except (ValueError, ArithmeticError):
+                    invalid += 1  # a dirty row (e.g. low > high): drop it, keep the rest
+        if invalid:
+            if invalid / len(rows) > MAX_INVALID_BAR_RATIO:
+                raise ProviderError(f"{path}: {invalid} of {len(rows)} invalid bars")
+            log.warning("%s: skipped %d invalid bar(s) of %d", path, invalid, len(rows))
         return sorted(bars, key=lambda b: b.day)
 
     async def get_fx(self) -> list[FxSnapshot]:

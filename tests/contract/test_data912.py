@@ -120,3 +120,32 @@ async def test_unexpected_format_becomes_provider_error_not_keyerror() -> None:
     provider, _ = make_provider({"/live/arg_stocks": [{"ticker": "GGAL", "last": 5000}]})
     with pytest.raises(ProviderError, match="unexpected format"):
         await provider.get_quotes([Instrument("GGAL", Kind.STOCK)])
+
+
+def _history_rows(n: int) -> list[dict[str, object]]:
+    return [
+        {"date": f"2026-11-{d:02d}", "o": 10.0, "h": 11.0, "l": 9.0, "c": 10.5, "v": 5.0}
+        for d in range(1, n + 1)
+    ]
+
+
+async def test_a_single_dirty_bar_is_skipped_and_logged_not_fatal(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    # Real case found in the first smoke test: GGAL 2012-03-30 has low > high.
+    rows = _history_rows(25)
+    rows[3]["l"], rows[3]["h"] = 12.0, 11.0
+    provider, _ = make_provider({"/historical/stocks/GGAL": rows})
+    bars = await provider.get_daily_bars(Instrument("GGAL", Kind.STOCK))
+    assert len(bars) == 24
+    assert date(2026, 11, 4) not in {b.day for b in bars}
+    assert "skipped 1 invalid bar" in caplog.text
+
+
+async def test_too_many_dirty_bars_means_the_source_is_broken() -> None:
+    rows = _history_rows(20)
+    for r in rows[:5]:  # 25% invalid
+        r["l"], r["h"] = 12.0, 11.0
+    provider, _ = make_provider({"/historical/stocks/GGAL": rows})
+    with pytest.raises(ProviderError, match="invalid bars"):
+        await provider.get_daily_bars(Instrument("GGAL", Kind.STOCK))
