@@ -20,8 +20,27 @@ START_TEXT = (
 HELP_TEXT = (
     "Commands:\n"
     "/price TICKER - latest price I have (example: /price NVDA)\n"
-    "/help - this message\n\n"
-    "Prices come from free public sources and can be delayed or wrong.\n" + NOT_ADVICE
+    "/alert - create an alert rule (examples below)\n"
+    "/rules - list your rules with their ids and state\n"
+    "/mute ID - pause a rule\n"
+    "/unmute ID - resume a paused rule\n"
+    "/delete ID - delete a rule\n"
+    "/help - this message\n"
+    "\n"
+    "Alert examples (prices in pesos):\n"
+    "  /alert NVDA below 10000 - price below 10,000\n"
+    "  /alert NVDA drop 10 90 - falls 10% from its 90-day high\n"
+    "  /alert NVDA rsi below 30 - RSI(14) below 30 (use above for the other side)\n"
+    "  /alert NVDA change -10 30 - falls 10% over 30 days (use +10 for a rise)\n"
+    "Add usd at the end to watch the US stock behind a CEDEAR, in dollars:\n"
+    "  /alert NVDA below 120 usd - US stock below USD 120\n"
+    "\n"
+    "Notes:\n"
+    "- After an alert fires, that rule stays quiet for 7 days.\n"
+    "- Decimals with a dot or a comma, no thousands separators (10000.5 or 10000,5).\n"
+    "- RSI, highs and changes use closed trading days only. History needs enough days.\n"
+    "- Prices come from free public sources and can be delayed or wrong.\n"
+    "\n" + NOT_ADVICE
 )
 
 
